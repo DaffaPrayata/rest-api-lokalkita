@@ -1,0 +1,126 @@
+// Skema database LokalKita - Simplified MVP V1.0
+// Tanpa tabel orders, payments, shipping, atau inventory (di luar scope MVP).
+
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+// Status ketersediaan = informasi dari laporan terakhir UMKM, BUKAN jumlah stok.
+enum AvailabilityStatus {
+  READY_STOCK
+  LIMITED_STOCK
+  PRE_ORDER
+  OUT_OF_STOCK
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role     @default(CUSTOMER)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  cart Cart? // relasi 1:1 (keputusan: satu keranjang per user)
+
+  @@map("users")
+}
+
+model District {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  umkms Umkm[]
+
+  @@map("districts")
+}
+
+model Umkm {
+  id         Int      @id @default(autoincrement())
+  name       String
+  story      String?
+  logoUrl    String?  @map("logo_url")
+  address    String
+  districtId Int      @map("district_id")
+  whatsapp   String // format internasional tanpa '+', mis. 6281234567890
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  district District  @relation(fields: [districtId], references: [id])
+  products Product[]
+
+  @@index([districtId])
+  @@index([isActive])
+  @@map("umkm")
+}
+
+model Category {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id                    Int                @id @default(autoincrement())
+  umkmId                Int                @map("umkm_id")
+  categoryId            Int                @map("category_id")
+  name                  String
+  description           String?
+  imageUrl              String?            @map("image_url")
+  price                 Int // Rupiah utuh, tanpa desimal
+  availabilityStatus    AvailabilityStatus @default(READY_STOCK) @map("availability_status")
+  availabilityUpdatedAt DateTime           @default(now()) @map("availability_updated_at")
+  isActive              Boolean            @default(true) @map("is_active")
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+
+  umkm      Umkm       @relation(fields: [umkmId], references: [id])
+  category  Category   @relation(fields: [categoryId], references: [id])
+  cartItems CartItem[]
+
+  @@index([umkmId])
+  @@index([categoryId])
+  @@index([isActive, availabilityStatus])
+  @@map("products")
+}
+
+model Cart {
+  id        Int        @id @default(autoincrement())
+  userId    Int        @unique @map("user_id")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        Int      @id @default(autoincrement())
+  cartId    Int      @map("cart_id")
+  productId Int      @map("product_id")
+  quantity  Int
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
